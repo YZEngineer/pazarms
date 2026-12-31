@@ -1,0 +1,89 @@
+# Bulut on one server: the five apps, their database, and Caddy, which gets the https certificate by itself.
+# Only Caddy is reachable from outside. See deploy/README.md.
+name: bulut-live
+
+x-app: &app
+  image: bulut:latest
+  restart: unless-stopped
+  mem_limit: 384m
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: { options: { max-size: 10m, max-file: "3" } }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment: { DOMAIN: "${DOMAIN:?}" }
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: { bulut-shop: { condition: service_started } }
+
+  bulut-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      POSTGRES_USER: bulut
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: bulut_simple
+    volumes: ["db:/var/lib/postgresql/data", "../db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bulut -d bulut_catalog"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  bulut-api:
+    <<: *app
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args: { BULUT_PREVIEW: "${HIDE_FROM_SEARCH:-}" }
+    working_dir: /app/apps/api
+    command: ["node", "../../node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "4400"]
+    depends_on: { bulut-db: { condition: service_healthy } }
+    environment:
+      SIMPLE_DATABASE_URL: postgres://bulut:${DB_PASSWORD}@bulut-db:5432/bulut_simple
+      CATALOG_DATABASE_URL: postgres://bulut:${DB_PASSWORD}@bulut-db:5432/bulut_catalog
+      PAZAR_DATABASE_URL: postgres://bulut:${DB_PASSWORD}@bulut-db:5432/bulut_pazar
+      STORAGE_ROOT: /storage
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    volumes: ["storage:/storage"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4400/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  bulut-owner:
+    <<: *app
+    working_dir: /app/apps/owner
+    command: ["node", "../../node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "4402"]
+    depends_on: { bulut-api: { condition: service_healthy } }
+
+  bulut-admin:
+    <<: *app
+    working_dir: /app/apps/admin
+    command: ["node", "../../node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "4403"]
+    depends_on: { bulut-api: { condition: service_healthy } }
+
+  bulut-pazar:
+    <<: *app
+    working_dir: /app/apps/pazar
+    command: ["node", "../../node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "4404"]
+    depends_on: { bulut-api: { condition: service_healthy } }
+
+  bulut-shop:
+    <<: *app
+    working_dir: /app/apps/shop
+    command: ["node", "../../node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "4401"]
+    depends_on: { bulut-api: { condition: service_healthy } }
+
+volumes:
+  db:
+  storage:
+  caddy:

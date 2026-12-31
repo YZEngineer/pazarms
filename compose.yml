@@ -1,0 +1,18 @@
+# Local development databases only: one per store app, one catalog for the public site.
+name: bulut
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: bulut
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?copy .env.example to .env first}
+      POSTGRES_DB: bulut_simple
+    ports: ["127.0.0.1:5545:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bulut -d bulut_catalog"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+    volumes: ["db:/var/lib/postgresql/data", "./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+volumes:
+  db:

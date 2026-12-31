@@ -1,0 +1,1 @@
+{"name":"@bulut/api","private":true,"type":"module","version":"0.1.0","dependencies":{"exceljs":"^4.4.0","next":"^16.5.3","pg":"^8.23.1","react":"^19.3.1","react-dom":"^19.3.1","sharp":"^0.35.6"}}

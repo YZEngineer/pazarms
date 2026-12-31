@@ -1,0 +1,4 @@
+{
+  "name": "@bulut/shared", "private": true, "type": "module", "version": "0.1.0",
+  "exports": { "./styles.css": "./styles.css", "./text": "./text.ts","./fonts":"./fonts.ts", "./types": "./types.ts", "./config": "./config.ts", "./server": "./server.ts", "./client": "./client.tsx", "./login": "./login.tsx", "./ui": "./ui.tsx", "./shrink": "./shrink.ts", "./product-form": "./product-form.tsx", "./store-form": "./store-form.tsx", "./reset-form": "./reset-form.tsx", "./excel-import": "./excel-import.tsx" }
+}
