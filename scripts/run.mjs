@@ -1,16 +1,26 @@
 // Runs one command for the five apps together: dev, build, start or typecheck. Ctrl+C stops them all.
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { database, next, root, settings } from './env.mjs';
+import { database, next, root, schemaDatabase, settings } from './env.mjs';
 
 const PORTS = { api: 4400, shop: 4401, owner: 4402, admin: 4403, pazar: 4404 };
 const command = process.argv[2], serving = command === 'dev' || command === 'start';
 const env = { ...process.env };
 if (serving) {
   const s = settings();
-  Object.assign(env, { SIMPLE_DATABASE_URL: database(s.DB_PASSWORD, 'bulut_simple'), CATALOG_DATABASE_URL: database(s.DB_PASSWORD, 'bulut_catalog'), PAZAR_DATABASE_URL: database(s.DB_PASSWORD, 'bulut_pazar'),
-    STORAGE_ROOT: path.join(root, 'storage'), ADMIN_EMAIL: s.ADMIN_EMAIL, ADMIN_PASSWORD: s.ADMIN_PASSWORD, DEMO_PASSWORD: s.DEMO_PASSWORD });
-  if (spawnSync('docker', ['compose', 'up', '-d', '--wait'], { cwd: root, stdio: 'inherit' }).status) throw new Error('The database did not start. Is Docker running?');
+  if (s.SUPABASE_DATABASE_URL) {
+    Object.assign(env, {
+      SIMPLE_DATABASE_URL: schemaDatabase(s.SUPABASE_DATABASE_URL, 'bulut_simple'),
+      CATALOG_DATABASE_URL: schemaDatabase(s.SUPABASE_DATABASE_URL, 'bulut_catalog'),
+      PAZAR_DATABASE_URL: schemaDatabase(s.SUPABASE_DATABASE_URL, 'bulut_pazar'),
+      DATABASE_SCHEMA_MODE: '1',
+      STORAGE_ROOT: path.join(root, 'storage'), ADMIN_EMAIL: s.ADMIN_EMAIL, ADMIN_PASSWORD: s.ADMIN_PASSWORD, DEMO_PASSWORD: s.DEMO_PASSWORD
+    });
+  } else {
+    Object.assign(env, { SIMPLE_DATABASE_URL: database(s.DB_PASSWORD, 'bulut_simple'), CATALOG_DATABASE_URL: database(s.DB_PASSWORD, 'bulut_catalog'), PAZAR_DATABASE_URL: database(s.DB_PASSWORD, 'bulut_pazar'),
+      STORAGE_ROOT: path.join(root, 'storage'), ADMIN_EMAIL: s.ADMIN_EMAIL, ADMIN_PASSWORD: s.ADMIN_PASSWORD, DEMO_PASSWORD: s.DEMO_PASSWORD });
+    if (spawnSync('docker', ['compose', 'up', '-d', '--wait'], { cwd: root, stdio: 'inherit' }).status) throw new Error('The database did not start. Is Docker running?');
+  }
 }
 const args = app => command === 'typecheck' ? [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', '.'] : [next, command, ...(serving ? ['-H', '127.0.0.1', '-p', String(PORTS[app])] : [])];
 const jobs = Object.keys(PORTS).map(app => {

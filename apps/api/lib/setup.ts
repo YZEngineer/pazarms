@@ -22,6 +22,10 @@ async function migrate(name: DbName, folder: string = name) {
 
 /** Servers that ran before Pazar don't have its database yet. */
 async function makePazar() {
+  if (process.env.DATABASE_SCHEMA_MODE === '1') {
+    await run(pool('simple'), 'CREATE SCHEMA IF NOT EXISTS bulut_pazar');
+    return;
+  }
   const name = decodeURIComponent(new URL(process.env.PAZAR_DATABASE_URL ?? 'missing:').pathname.slice(1)); // without the setting, pool() says what to do
   if (!name || await one(pool('simple'), 'SELECT 1 FROM pg_database WHERE datname = $1', [name])) return;
   try { await run(pool('simple'), `CREATE DATABASE "${name.replaceAll('"', '""')}"`); }

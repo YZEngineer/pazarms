@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .env
+/private/private.env
 storage/
 *.tsbuildinfo
 next-env.d.ts
