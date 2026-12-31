@@ -7,3 +7,4 @@ storage/
 next-env.d.ts
 shots/
 deploy/backups/
+private/private.env
