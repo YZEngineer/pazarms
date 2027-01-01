@@ -5,8 +5,18 @@ import { database, next, root, schemaDatabase, settings } from './env.mjs';
 
 const PORTS = { api: 4400, shop: 4401, owner: 4402, admin: 4403, pazar: 4404 };
 const command = process.argv[2], serving = command === 'dev' || command === 'start';
+
+// On Railway every app is its own service, named like @bulut/api: build and run only that one,
+// and reach the others over the private network. A variable set on the service wins.
+const service = process.env.RAILWAY_SERVICE_NAME?.split('/').pop();
+const only = Object.hasOwn(PORTS, service ?? '') ? service : undefined;
+if (only) for (const [name, app] of [['API_URL', 'api'], ['OWNER_URL', 'owner'], ['ADMIN_URL', 'admin'], ['PAZAR_URL', 'pazar']]) process.env[name] ??= `http://bulut${app}.railway.internal:${PORTS[app]}`;
+const apps = only ? [only] : Object.keys(PORTS);
+// The shop is the public one and listens where Railway says; the others keep the ports the private addresses use.
+const address = app => only ? ['-H', '::', '-p', String(app === 'shop' ? process.env.PORT || PORTS.shop : PORTS[app])] : ['-H', '127.0.0.1', '-p', String(PORTS[app])];
+
 const env = { ...process.env };
-if (serving) {
+if (serving && apps.includes('api')) {
   const s = settings();
   if (s.SUPABASE_DATABASE_URL) {
     Object.assign(env, {
@@ -22,8 +32,8 @@ if (serving) {
     if (spawnSync('docker', ['compose', 'up', '-d', '--wait'], { cwd: root, stdio: 'inherit' }).status) throw new Error('The database did not start. Is Docker running?');
   }
 }
-const args = app => command === 'typecheck' ? [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', '.'] : [next, command, ...(serving ? ['-H', '127.0.0.1', '-p', String(PORTS[app])] : [])];
-const jobs = Object.keys(PORTS).map(app => {
+const args = app => command === 'typecheck' ? [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', '.'] : [next, command, ...(serving ? address(app) : [])];
+const jobs = apps.map(app => {
   // Only the API gets the passwords.
   const own = app === 'api' ? env : process.env;
   const p = spawn(process.execPath, args(app), { cwd: path.join(root, 'apps', app), env: own, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -33,7 +43,7 @@ const jobs = Object.keys(PORTS).map(app => {
 const stop = () => jobs.forEach(j => j.p.kill());
 process.on('SIGINT', stop).on('SIGTERM', stop);
 if (serving) {
-  console.log('\nEverything: http://localhost:4401  (/owner for store owners, /pazar for stores that count stock, /admin for the admin)\n');
+  if (!only) console.log('\nEverything: http://localhost:4401  (/owner for store owners, /pazar for stores that count stock, /admin for the admin)\n');
   await Promise.race(jobs.map(j => j.done));
   stop();
   process.exitCode = 1;
