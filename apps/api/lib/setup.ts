@@ -20,12 +20,15 @@ async function migrate(name: DbName, folder: string = name) {
   });
 }
 
+/** With one shared database (Supabase) each of the three is a schema. Without it, tables of the same name would meet in public. */
+async function makeSchemas() {
+  if (process.env.DATABASE_SCHEMA_MODE !== '1') return;
+  for (const schema of ['bulut_simple', 'bulut_catalog', 'bulut_pazar']) await run(pool('simple'), `CREATE SCHEMA IF NOT EXISTS ${schema}`);
+}
+
 /** Servers that ran before Pazar don't have its database yet. */
 async function makePazar() {
-  if (process.env.DATABASE_SCHEMA_MODE === '1') {
-    await run(pool('simple'), 'CREATE SCHEMA IF NOT EXISTS bulut_pazar');
-    return;
-  }
+  if (process.env.DATABASE_SCHEMA_MODE === '1') return;
   const name = decodeURIComponent(new URL(process.env.PAZAR_DATABASE_URL ?? 'missing:').pathname.slice(1)); // without the setting, pool() says what to do
   if (!name || await one(pool('simple'), 'SELECT 1 FROM pg_database WHERE datname = $1', [name])) return;
   try { await run(pool('simple'), `CREATE DATABASE "${name.replaceAll('"', '""')}"`); }
@@ -41,6 +44,7 @@ async function firstAdmin() {
 }
 
 export async function setup() {
+  await makeSchemas();
   await Promise.all([migrate('simple'), migrate('catalog'), makePazar().then(() => migrate('pazar', 'simple')).then(() => migrate('pazar'))]);
   await firstAdmin();
   await demo();
